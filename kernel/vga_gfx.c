@@ -106,11 +106,13 @@ void gfx_rect_outline(int x, int y, int w, int h, uint8_t color) {
  * Text rendering with bitmap font
  * ============================================ */
 void gfx_putchar(int x, int y, char c, uint8_t fg, uint8_t bg) {
-    if (c < FONT_FIRST_CHAR || c > FONT_LAST_CHAR) {
-        c = ' ';
+    uint8_t ch = (uint8_t)c;
+
+    if (ch < FONT_FIRST_CHAR || ch > FONT_LAST_CHAR) {
+        ch = ' ';
     }
 
-    const uint8_t *glyph = font8x8_basic[c - FONT_FIRST_CHAR];
+    const uint8_t *glyph = font8x8_basic[ch - FONT_FIRST_CHAR];
 
     for (int row = 0; row < FONT_CHAR_H; row++) {
         int py = y + row;
@@ -121,7 +123,7 @@ void gfx_putchar(int x, int y, char c, uint8_t fg, uint8_t bg) {
             int px = x + col;
             if (px < 0 || px >= SCREEN_W) continue;
 
-            uint8_t color = (bits & (1 << col)) ? fg : bg;
+            uint8_t color = (bits & (1 << (FONT_CHAR_W - 1 - col))) ? fg : bg;
             backbuf[py * SCREEN_W + px] = color;
         }
     }
