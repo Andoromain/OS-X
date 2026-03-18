@@ -1,135 +1,136 @@
 /*
- * kernel.c - MyOS Kernel
+ * kernel.c - MyOS Kernel v0.4
  *
- * Version 0.2 : IDT + Keyboard driver + Shell interactif
+ * Graphical mode with virtual terminal, GUI desktop, and mouse support.
+ * The shell runs inside a graphical terminal window.
  */
 
 #include "idt.h"
 #include "keyboard.h"
 #include "serial.h"
+#include "mouse.h"
+#include "vga_gfx.h"
+#include "gui.h"
 
-// ============================================
-// VGA Text Mode
-// ============================================
-#define VGA_ADDRESS 0xB8000
-#define VGA_WIDTH   80
-#define VGA_HEIGHT  25
+/* ============================================
+ * Virtual Terminal
+ *
+ * All text output goes to this buffer.
+ * The GUI reads it and renders characters on screen.
+ * ============================================ */
+char    term_chars[TERM_ROWS][TERM_COLS];
+uint8_t term_colors[TERM_ROWS][TERM_COLS];
+int     term_cx = 0;
+int     term_cy = 0;
 
-// Couleurs VGA
+static uint8_t current_color = 0;
+
+/* VGA text color constants (reused from text mode) */
 enum vga_color {
     BLACK, BLUE, GREEN, CYAN, RED, MAGENTA, BROWN, LIGHT_GRAY,
     DARK_GRAY, LIGHT_BLUE, LIGHT_GREEN, LIGHT_CYAN,
     LIGHT_RED, LIGHT_MAGENTA, YELLOW, WHITE
 };
 
-static unsigned short* vga = (unsigned short*)VGA_ADDRESS;
-static int cursor_x = 0;
-static int cursor_y = 0;
-static unsigned char current_color = 0;
-
-// ============================================
-// I/O ports pour le contrôleur VGA
-// ============================================
-static inline void outb(unsigned short port, unsigned char val) {
-    __asm__ __volatile__("outb %0, %1" : : "a"(val), "Nd"(port));
-}
-
-// Désactiver le curseur VGA clignotant
-static void disable_vga_cursor(void) {
-    outb(0x3D4, 0x0A);   // Registre cursor start
-    outb(0x3D5, 0x20);   // Bit 5 = disable cursor
-}
-
-// Mettre à jour la position du curseur VGA (optionnel, pour avoir un underscore fixe)
-static void update_vga_cursor(void) {
-    unsigned short pos = cursor_y * VGA_WIDTH + cursor_x;
-    outb(0x3D4, 0x0F);
-    outb(0x3D5, (unsigned char)(pos & 0xFF));
-    outb(0x3D4, 0x0E);
-    outb(0x3D5, (unsigned char)((pos >> 8) & 0xFF));
-}
-
 static unsigned char make_color(unsigned char fg, unsigned char bg) {
     return (bg << 4) | fg;
 }
 
-static unsigned short make_vgaentry(char c, unsigned char color) {
-    return (unsigned short)c | ((unsigned short)color << 8);
-}
-
-void clear_screen(unsigned char color) {
-    current_color = color;
-    for (int i = 0; i < VGA_WIDTH * VGA_HEIGHT; i++) {
-        vga[i] = make_vgaentry(' ', color);
-    }
-    cursor_x = 0;
-    cursor_y = 0;
-}
-
-void scroll() {
-    if (cursor_y >= VGA_HEIGHT) {
-        for (int i = 0; i < (VGA_HEIGHT - 1) * VGA_WIDTH; i++) {
-            vga[i] = vga[i + VGA_WIDTH];
+/* ============================================
+ * Terminal: clear
+ * ============================================ */
+static void term_clear(void) {
+    for (int r = 0; r < TERM_ROWS; r++) {
+        for (int c = 0; c < TERM_COLS; c++) {
+            term_chars[r][c] = ' ';
+            term_colors[r][c] = current_color;
         }
-        for (int i = (VGA_HEIGHT - 1) * VGA_WIDTH; i < VGA_HEIGHT * VGA_WIDTH; i++) {
-            vga[i] = make_vgaentry(' ', current_color);
-        }
-        cursor_y = VGA_HEIGHT - 1;
     }
+    term_cx = 0;
+    term_cy = 0;
 }
 
+/* ============================================
+ * Terminal: scroll up one line
+ * ============================================ */
+static void term_scroll(void) {
+    for (int r = 0; r < TERM_ROWS - 1; r++) {
+        for (int c = 0; c < TERM_COLS; c++) {
+            term_chars[r][c] = term_chars[r + 1][c];
+            term_colors[r][c] = term_colors[r + 1][c];
+        }
+    }
+    for (int c = 0; c < TERM_COLS; c++) {
+        term_chars[TERM_ROWS - 1][c] = ' ';
+        term_colors[TERM_ROWS - 1][c] = current_color;
+    }
+    term_cy = TERM_ROWS - 1;
+}
+
+/* ============================================
+ * putchar / print / print_colored
+ *
+ * These are called by keyboard.c and serial.c via extern.
+ * They write to the virtual terminal buffer.
+ * ============================================ */
 void putchar(char c) {
     if (c == '\n') {
-        cursor_x = 0;
-        cursor_y++;
-        scroll();
+        term_cx = 0;
+        term_cy++;
+        if (term_cy >= TERM_ROWS) term_scroll();
         return;
     }
 
     if (c == '\b') {
-        if (cursor_x > 0) {
-            cursor_x--;
-        } else if (cursor_y > 0) {
-            cursor_y--;
-            cursor_x = VGA_WIDTH - 1;
+        if (term_cx > 0) {
+            term_cx--;
+        } else if (term_cy > 0) {
+            term_cy--;
+            term_cx = TERM_COLS - 1;
         }
         return;
     }
 
-    int offset = cursor_y * VGA_WIDTH + cursor_x;
-    vga[offset] = make_vgaentry(c, current_color);
-
-    cursor_x++;
-    if (cursor_x >= VGA_WIDTH) {
-        cursor_x = 0;
-        cursor_y++;
-        scroll();
+    if (c == '\t') {
+        int spaces = 4 - (term_cx % 4);
+        for (int i = 0; i < spaces; i++) putchar(' ');
+        return;
     }
+
+    if (term_cx >= TERM_COLS) {
+        term_cx = 0;
+        term_cy++;
+        if (term_cy >= TERM_ROWS) term_scroll();
+    }
+
+    term_chars[term_cy][term_cx] = c;
+    term_colors[term_cy][term_cx] = current_color;
+    term_cx++;
 }
 
-void print(const char* str) {
+void print(const char *str) {
     while (*str) {
         putchar(*str);
         str++;
     }
 }
 
-void print_colored(const char* str, unsigned char fg, unsigned char bg) {
-    unsigned char old_color = current_color;
+void print_colored(const char *str, unsigned char fg, unsigned char bg) {
+    unsigned char old = current_color;
     current_color = make_color(fg, bg);
     print(str);
-    current_color = old_color;
+    current_color = old;
 }
 
-// ============================================
-// Comparaison de chaînes
-// ============================================
-static int strcmp(const char* a, const char* b) {
+/* ============================================
+ * String utilities
+ * ============================================ */
+static int strcmp(const char *a, const char *b) {
     while (*a && *b && *a == *b) { a++; b++; }
     return *a - *b;
 }
 
-static int strncmp(const char* a, const char* b, int n) {
+static int strncmp(const char *a, const char *b, int n) {
     for (int i = 0; i < n; i++) {
         if (a[i] != b[i]) return a[i] - b[i];
         if (a[i] == 0) return 0;
@@ -137,51 +138,43 @@ static int strncmp(const char* a, const char* b, int n) {
     return 0;
 }
 
-static int strlen(const char* s) {
-    int len = 0;
-    while (s[len]) len++;
-    return len;
-}
-
-// ============================================
-// Shell - Commandes
-// ============================================
+/* ============================================
+ * Shell commands
+ * ============================================ */
 static void cmd_help(void) {
     print_colored("\nCommandes disponibles:\n", YELLOW, BLACK);
     print("  help     - Affiche cette aide\n");
     print("  clear    - Efface l'ecran\n");
     print("  info     - Informations systeme\n");
-    print("  echo     - Repete le texte (ex: echo hello)\n");
-    print("  ai       - Parler a l'IA (ex: ai what is linux?)\n");
+    print("  echo     - Repete le texte\n");
+    print("  ai       - Parler a l'IA (ex: ai hello)\n");
     print("  reboot   - Redemarrer le systeme\n");
     print("\n");
 }
 
 static void cmd_info(void) {
-    print_colored("\n=== MyOS v0.3 ===\n", CYAN, BLACK);
+    print_colored("\n=== MyOS v0.4 GUI ===\n", CYAN, BLACK);
     print_colored("[CPU]  ", LIGHT_GREEN, BLACK);
     print("x86 32-bit Protected Mode\n");
-    print_colored("[MEM]  ", LIGHT_GREEN, BLACK);
-    print("Kernel at 0x1000\n");
     print_colored("[VGA]  ", LIGHT_GREEN, BLACK);
-    print("80x25 text mode\n");
+    print("320x200 256-color (Mode 13h)\n");
+    print_colored("[GUI]  ", LIGHT_GREEN, BLACK);
+    print("Desktop + Terminal Window\n");
     print_colored("[IRQ]  ", LIGHT_GREEN, BLACK);
-    print("PIC remapped, IRQ1 (keyboard) active\n");
+    print("Keyboard (IRQ1) + Mouse (IRQ12)\n");
     print_colored("[COM1] ", LIGHT_GREEN, BLACK);
-    print("Serial port 115200 baud 8N1\n");
+    print("Serial 115200 baud 8N1\n");
     print_colored("[AI]   ", LIGHT_CYAN, BLACK);
-    print("Ollama bridge via serial port\n");
+    print("Ollama bridge via serial\n");
     print("\n");
 }
 
-static void cmd_ai(const char* prompt) {
-    // Sauter les espaces
+static void cmd_ai(const char *prompt) {
     while (*prompt == ' ') prompt++;
 
     if (*prompt == '\0') {
         print_colored("\nUsage: ", YELLOW, BLACK);
         print("ai <your question>\n");
-        print("Example: ai what is an operating system?\n");
         return;
     }
 
@@ -189,19 +182,24 @@ static void cmd_ai(const char* prompt) {
     print_colored("[AI] ", LIGHT_CYAN, BLACK);
     print("Sending to Ollama...\n");
 
-    // Envoyer la question au bridge via port série
     serial_puts(prompt);
-    serial_putchar('\n');   // Terminer par newline = fin de la question
+    serial_putchar('\n');
 
-    // Lire et afficher la réponse en streaming
     print_colored("[AI] ", LIGHT_CYAN, BLACK);
-    serial_read_response();
+
+    /* Read and display response with periodic GUI refresh */
+    while (1) {
+        char c = serial_getchar();
+        if (c == '\x04') break;
+        putchar(c);
+        /* Refresh display periodically for streaming effect */
+        gui_refresh();
+    }
     print("\n");
 }
 
-static void cmd_echo(const char* args) {
+static void cmd_echo(const char *args) {
     print("\n");
-    // Sauter les espaces après "echo"
     while (*args == ' ') args++;
     print(args);
     print("\n");
@@ -209,106 +207,154 @@ static void cmd_echo(const char* args) {
 
 static void cmd_reboot(void) {
     print_colored("\nRebooting...\n", RED, BLACK);
-    // Triple fault → reboot
-    // On charge une IDT vide et on déclenche une interruption
+    gui_refresh();
     struct idt_ptr null_idt = {0, 0};
     __asm__ __volatile__("lidt %0" : : "m"(null_idt));
     __asm__ __volatile__("int $0x03");
 }
 
-// ============================================
-// Shell - Boucle principale
-// ============================================
-static void shell_run(void) {
+/* ============================================
+ * Process a shell command
+ * ============================================ */
+static void process_command(const char *input) {
+    if (input[0] == '\0') {
+        return;
+    } else if (strcmp(input, "help") == 0) {
+        cmd_help();
+    } else if (strcmp(input, "clear") == 0) {
+        term_clear();
+    } else if (strcmp(input, "info") == 0) {
+        cmd_info();
+    } else if (strncmp(input, "echo ", 5) == 0) {
+        cmd_echo(input + 5);
+    } else if (strcmp(input, "echo") == 0) {
+        print("\n");
+    } else if (strcmp(input, "reboot") == 0) {
+        cmd_reboot();
+    } else if (strncmp(input, "ai ", 3) == 0) {
+        cmd_ai(input + 3);
+    } else if (strcmp(input, "ai") == 0) {
+        cmd_ai("");
+    } else {
+        print_colored("\nUnknown: ", RED, BLACK);
+        print(input);
+        print("\n");
+    }
+}
+
+/* ============================================
+ * Print shell prompt
+ * ============================================ */
+static void print_prompt(void) {
+    print_colored("MyOS", LIGHT_GREEN, BLACK);
+    print_colored("> ", WHITE, BLACK);
+    current_color = make_color(LIGHT_CYAN, BLACK);
+}
+
+/* ============================================
+ * GUI main event loop (non-blocking)
+ * ============================================ */
+static void gui_main_loop(void) {
     char input[256];
+    int input_pos = 0;
+
+    print_prompt();
+    gui_refresh();
 
     while (1) {
-        // Prompt
-        print_colored("MyOS", LIGHT_GREEN, BLACK);
-        print_colored("> ", WHITE, BLACK);
+        int dirty = 0;
 
-        // Lire l'input utilisateur
-        current_color = make_color(LIGHT_CYAN, BLACK);
-        keyboard_readline(input, sizeof(input));
-        current_color = make_color(LIGHT_GRAY, BLACK);
+        /* Non-blocking keyboard check */
+        char c = keyboard_trygetchar();
+        if (c) {
+            if (c == '\n') {
+                /* Execute command */
+                input[input_pos] = '\0';
+                putchar('\n');
+                current_color = make_color(LIGHT_GRAY, BLACK);
+                process_command(input);
+                input_pos = 0;
+                print_prompt();
+                dirty = 1;
+            } else if (c == '\b') {
+                if (input_pos > 0) {
+                    input_pos--;
+                    putchar('\b');
+                    putchar(' ');
+                    putchar('\b');
+                    dirty = 1;
+                }
+            } else if (input_pos < 255) {
+                input[input_pos++] = c;
+                putchar(c);
+                dirty = 1;
+            }
+        }
 
-        // Parser et exécuter la commande
-        if (input[0] == '\0') {
-            // Ligne vide, ignorer
-            continue;
-        } else if (strcmp(input, "help") == 0) {
-            cmd_help();
-        } else if (strcmp(input, "clear") == 0) {
-            clear_screen(make_color(LIGHT_GRAY, BLACK));
-        } else if (strcmp(input, "info") == 0) {
-            cmd_info();
-        } else if (strncmp(input, "echo ", 5) == 0) {
-            cmd_echo(input + 5);
-        } else if (strcmp(input, "echo") == 0) {
-            print("\n");
-        } else if (strcmp(input, "reboot") == 0) {
-            cmd_reboot();
-        } else if (strncmp(input, "ai ", 3) == 0) {
-            cmd_ai(input + 3);
-        } else if (strcmp(input, "ai") == 0) {
-            cmd_ai("");
+        /* Mouse movement */
+        if (mouse_has_moved()) {
+            dirty = 1;
+        }
+
+        /* Refresh display if something changed */
+        if (dirty) {
+            gui_refresh();
         } else {
-            print_colored("\nUnknown command: ", RED, BLACK);
-            print(input);
-            print("\nType 'help' for available commands.\n");
+            /* Wait for next interrupt (saves CPU) */
+            __asm__ __volatile__("hlt");
         }
     }
 }
 
-// ============================================
-// Point d'entrée du kernel
-// ============================================
+/* ============================================
+ * Kernel entry point
+ * ============================================ */
 void kernel_main(void) {
-    // Initialiser l'écran
-    disable_vga_cursor();
-    clear_screen(make_color(LIGHT_GRAY, BLACK));
+    /* Initialize color */
+    current_color = make_color(LIGHT_GRAY, BLACK);
 
-    // Banner
-    print_colored("========================================\n", CYAN, BLACK);
-    print_colored("         Welcome to MyOS v0.3           \n", WHITE, BLACK);
-    print_colored("   Built from scratch - Hackathon 2026  \n", YELLOW, BLACK);
-    print_colored("        Powered by Ollama AI            \n", LIGHT_CYAN, BLACK);
-    print_colored("========================================\n", CYAN, BLACK);
-    print("\n");
+    /* Clear virtual terminal */
+    term_clear();
 
-    // Initialiser l'IDT (interruptions)
-    print_colored("[", WHITE, BLACK);
-    print_colored("OK", GREEN, BLACK);
-    print_colored("] ", WHITE, BLACK);
-    print("IDT initialized (256 entries)\n");
+    /* Initialize IDT (interrupts) */
     idt_init();
 
-    // Initialiser le clavier
-    print_colored("[", WHITE, BLACK);
-    print_colored("OK", GREEN, BLACK);
-    print_colored("] ", WHITE, BLACK);
-    print("Keyboard driver loaded (IRQ1 -> INT 0x21)\n");
+    /* Initialize keyboard (IRQ1) */
     keyboard_init();
 
-    // Activer les interruptions !
+    /* Enable interrupts */
     __asm__ __volatile__("sti");
 
-    print_colored("[", WHITE, BLACK);
-    print_colored("OK", GREEN, BLACK);
-    print_colored("] ", WHITE, BLACK);
-    print("Interrupts enabled\n");
-
-    // Initialiser le port série
+    /* Initialize serial port (for AI bridge) */
     serial_init();
-    print_colored("[", WHITE, BLACK);
-    print_colored("OK", GREEN, BLACK);
-    print_colored("] ", WHITE, BLACK);
-    print("Serial port COM1 initialized (115200 baud)\n");
 
-    print("\n");
-    print("Type 'help' for available commands.\n");
+    /* Initialize mouse (IRQ12) */
+    mouse_init();
+
+    /* Initialize GUI (graphics mode, palette) */
+    gui_init();
+
+    /* Boot messages in the virtual terminal */
+    print_colored("========================================\n", CYAN, BLACK);
+    print_colored("       Welcome to MyOS v0.4 GUI         \n", WHITE, BLACK);
+    print_colored("  Built from scratch - Hackathon 2026   \n", YELLOW, BLACK);
+    print_colored("       Powered by Ollama AI             \n", LIGHT_CYAN, BLACK);
+    print_colored("========================================\n", CYAN, BLACK);
     print("\n");
 
-    // Lancer le shell interactif
-    shell_run();
+    print_colored("[OK] ", GREEN, BLACK);
+    print("IDT + PIC initialized\n");
+    print_colored("[OK] ", GREEN, BLACK);
+    print("Keyboard driver (IRQ1)\n");
+    print_colored("[OK] ", GREEN, BLACK);
+    print("Mouse driver (IRQ12)\n");
+    print_colored("[OK] ", GREEN, BLACK);
+    print("Serial COM1 115200 baud\n");
+    print_colored("[OK] ", GREEN, BLACK);
+    print("VGA 320x200 Mode 13h\n");
+    print("\n");
+    print("Type 'help' for commands.\n\n");
+
+    /* Enter GUI event loop */
+    gui_main_loop();
 }

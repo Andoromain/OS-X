@@ -156,11 +156,17 @@ char keyboard_getchar(void) {
     while (c == 0) {
         c = buffer_get();
         if (c == 0) {
-            // Attendre une interruption (économise le CPU)
             __asm__ __volatile__("hlt");
         }
     }
     return c;
+}
+
+// ============================================
+// Lire un caractère (non-bloquant - retourne 0 si rien)
+// ============================================
+char keyboard_trygetchar(void) {
+    return buffer_get();
 }
 
 // ============================================

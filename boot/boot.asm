@@ -19,16 +19,34 @@ start:
     mov si, MSG_BOOT
     call print_string_rm
 
-    ; Charger le kernel (15 secteurs à 0x1000)
+    ; Charger le kernel en 2 passes (gestion track boundaries floppy)
+    ; Pass 1 : secteurs 2-18 de C0/H0 = 17 secteurs -> 0x1000
     mov bx, 0x1000
-    mov al, 15
-    mov cl, 2
-    mov ch, 0
-    mov dh, 0
-    mov dl, [BOOT_DRIVE]
     mov ah, 0x02
+    mov al, 17           ; 17 secteurs (reste du track 0 head 0)
+    mov ch, 0             ; cylindre 0
+    mov cl, 2             ; secteur 2
+    mov dh, 0             ; head 0
+    mov dl, [BOOT_DRIVE]
     int 0x13
     jc disk_error
+
+    ; Pass 2 : secteurs 1-18 de C0/H1 = 18 secteurs -> 0x1000 + 17*512
+    mov bx, 0x3200        ; 0x1000 + 17*512 = 0x3200
+    mov ah, 0x02
+    mov al, 18            ; 18 secteurs (tout le track 0 head 1)
+    mov ch, 0             ; cylindre 0
+    mov cl, 1             ; secteur 1
+    mov dh, 1             ; head 1
+    mov dl, [BOOT_DRIVE]
+    int 0x13
+    jc disk_error
+
+    ; Total: 35 secteurs = 17920 octets (kernel ~12KB, largement suffisant)
+
+    ; Activer le mode graphique VGA 320x200 256 couleurs (Mode 13h)
+    mov ax, 0x0013
+    int 0x10
 
     ; Passer en mode protégé
     cli

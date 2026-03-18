@@ -5,25 +5,67 @@
 ; ============================================
 [GLOBAL idt_load]
 idt_load:
-    mov eax, [esp + 4]     ; Récupérer le pointeur IDT passé en argument
-    lidt [eax]              ; Charger l'IDT
+    mov eax, [esp + 4]
+    lidt [eax]
     ret
 
 ; ============================================
-; irq1_stub - Handler d'interruption clavier
-;
-; Quand une touche est pressée :
-; 1. Le clavier envoie un signal au PIC
-; 2. Le PIC envoie INT 0x21 au CPU
-; 3. Le CPU saute ici
-; 4. On sauvegarde les registres, appelle le handler C, restaure
+; irq1_stub - Clavier (IRQ1 -> INT 0x21)
 ; ============================================
 [GLOBAL irq1_stub]
 [EXTERN keyboard_handler]
 
 irq1_stub:
-    pusha                   ; Sauvegarder tous les registres
-    cld                     ; Direction flag = forward (convention C)
-    call keyboard_handler   ; Appeler notre handler en C
-    popa                    ; Restaurer les registres
-    iret                    ; Retour d'interruption (restaure CS, EIP, EFLAGS)
+    pusha
+    cld
+    call keyboard_handler
+    popa
+    iret
+
+; ============================================
+; irq12_stub - Souris (IRQ12 -> INT 0x2C)
+; ============================================
+[GLOBAL irq12_stub]
+[EXTERN mouse_handler]
+
+irq12_stub:
+    pusha
+    cld
+    call mouse_handler
+    popa
+    iret
+
+; ============================================
+; Default exception handler (INT 0-31)
+; Halte le CPU au lieu de triple fault -> reboot
+; ============================================
+[GLOBAL exception_halt_stub]
+exception_halt_stub:
+    cli
+    hlt
+    jmp exception_halt_stub
+
+; ============================================
+; Default IRQ handler master PIC (INT 0x20-0x27)
+; Envoie EOI et retourne
+; ============================================
+[GLOBAL default_irq_master_stub]
+default_irq_master_stub:
+    pusha
+    mov al, 0x20
+    out 0x20, al
+    popa
+    iret
+
+; ============================================
+; Default IRQ handler slave PIC (INT 0x28-0x2F)
+; Envoie EOI aux deux PIC et retourne
+; ============================================
+[GLOBAL default_irq_slave_stub]
+default_irq_slave_stub:
+    pusha
+    mov al, 0x20
+    out 0xA0, al
+    out 0x20, al
+    popa
+    iret

@@ -28,4 +28,7 @@ char keyboard_getchar(void);
 // Lire une ligne complète (jusqu'à Enter)
 void keyboard_readline(char* buffer, int max_len);
 
+// Lire un caractère sans bloquer (retourne 0 si rien)
+char keyboard_trygetchar(void);
+
 #endif
