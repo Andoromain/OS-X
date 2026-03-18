@@ -1,76 +1,88 @@
 # ============================================
-# Makefile - MyOS
+# MyOS - Makefile v0.3
+# Keyboard + Serial + Ollama AI
 # ============================================
 
+# Répertoires
+BUILD    = build
+BOOT_DIR = boot
+KERN_DIR = kernel
+
+# Fichiers de sortie
+BOOT_BIN   = $(BUILD)/boot.bin
+KERNEL_BIN = $(BUILD)/kernel.bin
+OS_IMAGE   = $(BUILD)/myos.img
+
+# Outils
 ASM      = nasm
 CC       = gcc
 LD       = ld
-QEMU     = qemu-system-i386
 
 # Flags
-CFLAGS   = -m32 -ffreestanding -fno-pie -nostdlib -nostdinc -fno-builtin -fno-stack-protector -Wall -Wextra
+CFLAGS   = -m32 -ffreestanding -fno-pie -fno-stack-protector -nostdlib -nostdinc -Wall -Wextra -c
 LDFLAGS  = -m elf_i386 -T linker.ld --oformat binary
 
-# Répertoires
-BOOT_DIR = boot
-KERN_DIR = kernel
-BUILD    = build
-
-# Fichiers
-BOOT_BIN    = $(BUILD)/boot.bin
-KENTRY_OBJ  = $(BUILD)/kernel_entry.o
-KERNEL_OBJ  = $(BUILD)/kernel.o
-KERNEL_BIN  = $(BUILD)/kernel.bin
-OS_IMAGE    = $(BUILD)/myos.img
-
 # ============================================
-# Cible par défaut : compiler + lancer
+# Cibles
 # ============================================
 all: $(OS_IMAGE)
 
-run: $(OS_IMAGE)
-	$(QEMU) -drive format=raw,file=$(OS_IMAGE)
+run: all
+	qemu-system-i386 -fda $(OS_IMAGE) -serial pty
+
+debug: all
+	qemu-system-i386 -fda $(OS_IMAGE) -serial pty -monitor stdio
 
 # ============================================
-# Assembler le bootloader
+# Bootloader
 # ============================================
-$(BOOT_BIN): $(BOOT_DIR)/boot.asm
-	@mkdir -p $(BUILD)
+$(BOOT_BIN): $(BOOT_DIR)/boot.asm | $(BUILD)
 	$(ASM) -f bin $< -o $@
 
 # ============================================
-# Compiler le point d'entrée kernel (ASM)
+# Kernel - fichiers objets
 # ============================================
-$(KENTRY_OBJ): $(KERN_DIR)/kernel_entry.asm
-	@mkdir -p $(BUILD)
+$(BUILD)/kernel_entry.o: $(KERN_DIR)/kernel_entry.asm | $(BUILD)
 	$(ASM) -f elf32 $< -o $@
 
-# ============================================
-# Compiler le kernel (C)
-# ============================================
-$(KERNEL_OBJ): $(KERN_DIR)/kernel.c
-	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD)/isr.o: $(KERN_DIR)/isr.asm | $(BUILD)
+	$(ASM) -f elf32 $< -o $@
+
+$(BUILD)/kernel.o: $(KERN_DIR)/kernel.c | $(BUILD)
+	$(CC) $(CFLAGS) $< -o $@
+
+$(BUILD)/idt.o: $(KERN_DIR)/idt.c | $(BUILD)
+	$(CC) $(CFLAGS) $< -o $@
+
+$(BUILD)/keyboard.o: $(KERN_DIR)/keyboard.c | $(BUILD)
+	$(CC) $(CFLAGS) $< -o $@
+
+$(BUILD)/serial.o: $(KERN_DIR)/serial.c | $(BUILD)
+	$(CC) $(CFLAGS) $< -o $@
 
 # ============================================
-# Linker le kernel (entrée ASM + code C)
+# Linker - assembler le kernel
+# kernel_entry DOIT être en premier (point d'entrée à 0x1000)
 # ============================================
-$(KERNEL_BIN): $(KENTRY_OBJ) $(KERNEL_OBJ)
+KERNEL_OBJS = $(BUILD)/kernel_entry.o $(BUILD)/isr.o $(BUILD)/idt.o $(BUILD)/keyboard.o $(BUILD)/serial.o $(BUILD)/kernel.o
+
+$(KERNEL_BIN): $(KERNEL_OBJS)
 	$(LD) $(LDFLAGS) $^ -o $@
 
 # ============================================
-# Créer l'image disque finale
-# Bootloader (512 octets) + Kernel
+# Image disque finale
 # ============================================
 $(OS_IMAGE): $(BOOT_BIN) $(KERNEL_BIN)
 	cat $^ > $@
-	# Padding à 32K pour que QEMU soit content
 	truncate -s 32K $@
 
 # ============================================
-# Nettoyage
+# Utilitaires
 # ============================================
+$(BUILD):
+	mkdir -p $(BUILD)
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all run clean
+.PHONY: all run debug clean
