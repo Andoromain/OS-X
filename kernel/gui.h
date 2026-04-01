@@ -35,6 +35,18 @@
 #define CURSOR_W     8
 #define CURSOR_H    12
 
+/* Close button hit region */
+#define CLOSE_BTN_X  (WIN_X + WIN_W - 12)
+#define CLOSE_BTN_Y  (WIN_Y + 2)
+#define CLOSE_BTN_W  9
+#define CLOSE_BTN_H  9
+
+/* Start button hit region */
+#define START_BTN_X  2
+#define START_BTN_Y  (TASKBAR_Y + 2)
+#define START_BTN_W  40
+#define START_BTN_H  (TASKBAR_H - 4)
+
 void gui_init(void);
 void gui_refresh(void);
 
