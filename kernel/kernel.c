@@ -13,6 +13,7 @@
 #include "gui.h"
 #include "timer.h"
 #include "sysmon.h"
+#include "fileexp.h"
 
 /* ============================================
  * Virtual Terminal
@@ -309,7 +310,7 @@ static void gui_main_loop(void) {
                 dirty = 1;
             }
 
-            /* Bouton fermer du sysmon : cache le sysmon */
+            /* Bouton fermer du sysmon */
             if (sysmon_is_visible() &&
                 mx >= SYSMON_CLOSE_X && mx < SYSMON_CLOSE_X + SYSMON_CLOSE_W &&
                 my >= SYSMON_CLOSE_Y && my < SYSMON_CLOSE_Y + SYSMON_CLOSE_H) {
@@ -317,10 +318,31 @@ static void gui_main_loop(void) {
                 dirty = 1;
             }
 
-            /* Bouton Start (MyOS) : affiche/cache le System Monitor */
+            /* Bouton fermer de l'explorateur */
+            if (fileexp_is_visible() &&
+                mx >= FILEEXP_CLOSE_X && mx < FILEEXP_CLOSE_X + FILEEXP_CLOSE_W &&
+                my >= FILEEXP_CLOSE_Y && my < FILEEXP_CLOSE_Y + FILEEXP_CLOSE_H) {
+                fileexp_hide();
+                dirty = 1;
+            }
+
+            /* Clic dans le contenu de l'explorateur (sélection d'entrée) */
+            if (fileexp_is_visible()) {
+                fileexp_on_click(mx, my);
+                dirty = 1;
+            }
+
+            /* Bouton Start (MyOS) : System Monitor */
             if (mx >= START_BTN_X && mx < START_BTN_X + START_BTN_W &&
                 my >= START_BTN_Y && my < START_BTN_Y + START_BTN_H) {
                 sysmon_toggle();
+                dirty = 1;
+            }
+
+            /* Bouton Files : Explorateur de fichiers */
+            if (mx >= FILES_BTN_X && mx < FILES_BTN_X + FILES_BTN_W &&
+                my >= FILES_BTN_Y && my < FILES_BTN_Y + FILES_BTN_H) {
+                fileexp_toggle();
                 dirty = 1;
             }
         }

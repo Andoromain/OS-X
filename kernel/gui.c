@@ -10,6 +10,7 @@
 #include "mouse.h"
 #include "font8x8.h"
 #include "sysmon.h"
+#include "fileexp.h"
 
 /* ============================================
  * External: terminal buffer (owned by kernel.c)
@@ -111,9 +112,13 @@ static void draw_taskbar(void) {
     gfx_rect(0, TASKBAR_Y, SCREEN_W, TASKBAR_H, COL_TASKBAR);
     gfx_hline(0, TASKBAR_Y, SCREEN_W, COL_HIGHLIGHT);
 
-    /* Start button */
+    /* Start button (System Monitor) */
     gfx_rect(2, TASKBAR_Y + 2, 40, TASKBAR_H - 4, COL_TITLEBAR);
     gfx_print(5, TASKBAR_Y + 3, "MyOS", COL_WHITE, COL_TITLEBAR);
+
+    /* Files button (Explorateur) */
+    gfx_rect(FILES_BTN_X, TASKBAR_Y + 2, FILES_BTN_W, TASKBAR_H - 4, COL_TITLEBAR);
+    gfx_print(FILES_BTN_X + 3, TASKBAR_Y + 3, "Files", COL_WHITE, COL_TITLEBAR);
 
     /* Status text */
     gfx_print(SCREEN_W - 56, TASKBAR_Y + 3, "v0.4", COL_WHITE, COL_TASKBAR);
@@ -149,6 +154,7 @@ void gui_refresh(void) {
     draw_terminal();
     draw_taskbar();
     sysmon_draw_if_visible();
+    fileexp_draw_if_visible();
     draw_mouse();
     gfx_flip();
 }
