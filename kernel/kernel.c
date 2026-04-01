@@ -11,6 +11,8 @@
 #include "mouse.h"
 #include "vga_gfx.h"
 #include "gui.h"
+#include "timer.h"
+#include "sysmon.h"
 
 /* ============================================
  * Virtual Terminal
@@ -298,7 +300,7 @@ static void gui_main_loop(void) {
             int mx = mouse_get_x();
             int my = mouse_get_y();
 
-            /* Close button: clear terminal */
+            /* Bouton fermer du terminal : efface le terminal */
             if (mx >= CLOSE_BTN_X && mx < CLOSE_BTN_X + CLOSE_BTN_W &&
                 my >= CLOSE_BTN_Y && my < CLOSE_BTN_Y + CLOSE_BTN_H) {
                 term_clear();
@@ -307,10 +309,18 @@ static void gui_main_loop(void) {
                 dirty = 1;
             }
 
-            /* Start button: show help */
+            /* Bouton fermer du sysmon : cache le sysmon */
+            if (sysmon_is_visible() &&
+                mx >= SYSMON_CLOSE_X && mx < SYSMON_CLOSE_X + SYSMON_CLOSE_W &&
+                my >= SYSMON_CLOSE_Y && my < SYSMON_CLOSE_Y + SYSMON_CLOSE_H) {
+                sysmon_hide();
+                dirty = 1;
+            }
+
+            /* Bouton Start (MyOS) : affiche/cache le System Monitor */
             if (mx >= START_BTN_X && mx < START_BTN_X + START_BTN_W &&
                 my >= START_BTN_Y && my < START_BTN_Y + START_BTN_H) {
-                cmd_help();
+                sysmon_toggle();
                 dirty = 1;
             }
         }
@@ -353,6 +363,9 @@ void kernel_main(void) {
     /* Initialize serial port (for AI bridge) */
     serial_init();
 
+    /* Initialize timer (IRQ0) */
+    timer_init();
+
     /* Initialize mouse (IRQ12) */
     mouse_init();
 
@@ -373,6 +386,8 @@ void kernel_main(void) {
     print("Keyboard driver (IRQ1)\n");
     print_colored("[OK] ", GREEN, BLACK);
     print("Mouse driver (IRQ12)\n");
+    print_colored("[OK] ", GREEN, BLACK);
+    print("Timer PIT 18.2Hz (IRQ0)\n");
     print_colored("[OK] ", GREEN, BLACK);
     print("Serial COM1 115200 baud\n");
     print_colored("[OK] ", GREEN, BLACK);

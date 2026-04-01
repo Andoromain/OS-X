@@ -72,6 +72,12 @@ $(BUILD)/mouse.o: $(KERN_DIR)/mouse.c | $(BUILD)
 $(BUILD)/gui.o: $(KERN_DIR)/gui.c | $(BUILD)
 	$(CC) $(CFLAGS) $< -o $@
 
+$(BUILD)/timer.o: $(KERN_DIR)/timer.c | $(BUILD)
+	$(CC) $(CFLAGS) $< -o $@
+
+$(BUILD)/sysmon.o: $(KERN_DIR)/sysmon.c | $(BUILD)
+	$(CC) $(CFLAGS) $< -o $@
+
 # ============================================
 # Linker - assembler le kernel
 # kernel_entry DOIT être en premier (point d'entrée à 0x1000)
@@ -85,6 +91,8 @@ KERNEL_OBJS = $(BUILD)/kernel_entry.o \
               $(BUILD)/vga_gfx.o \
               $(BUILD)/mouse.o \
               $(BUILD)/gui.o \
+              $(BUILD)/timer.o \
+              $(BUILD)/sysmon.o \
               $(BUILD)/kernel.o
 
 $(KERNEL_BIN): $(KERNEL_OBJS)

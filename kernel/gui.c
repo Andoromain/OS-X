@@ -9,6 +9,7 @@
 #include "vga_gfx.h"
 #include "mouse.h"
 #include "font8x8.h"
+#include "sysmon.h"
 
 /* ============================================
  * External: terminal buffer (owned by kernel.c)
@@ -147,6 +148,7 @@ void gui_refresh(void) {
     draw_window();
     draw_terminal();
     draw_taskbar();
+    sysmon_draw_if_visible();
     draw_mouse();
     gfx_flip();
 }
