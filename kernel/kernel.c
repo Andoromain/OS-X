@@ -257,6 +257,7 @@ static void print_prompt(void) {
 static void gui_main_loop(void) {
     char input[256];
     int input_pos = 0;
+    int prev_buttons = 0;
 
     print_prompt();
     gui_refresh();
@@ -290,6 +291,30 @@ static void gui_main_loop(void) {
                 dirty = 1;
             }
         }
+
+        /* Mouse click detection (rising edge on left button) */
+        int cur_buttons = mouse_get_buttons();
+        if ((cur_buttons & 1) && !(prev_buttons & 1)) {
+            int mx = mouse_get_x();
+            int my = mouse_get_y();
+
+            /* Close button: clear terminal */
+            if (mx >= CLOSE_BTN_X && mx < CLOSE_BTN_X + CLOSE_BTN_W &&
+                my >= CLOSE_BTN_Y && my < CLOSE_BTN_Y + CLOSE_BTN_H) {
+                term_clear();
+                input_pos = 0;
+                print_prompt();
+                dirty = 1;
+            }
+
+            /* Start button: show help */
+            if (mx >= START_BTN_X && mx < START_BTN_X + START_BTN_W &&
+                my >= START_BTN_Y && my < START_BTN_Y + START_BTN_H) {
+                cmd_help();
+                dirty = 1;
+            }
+        }
+        prev_buttons = cur_buttons;
 
         /* Mouse movement */
         if (mouse_has_moved()) {

@@ -115,7 +115,7 @@ static void draw_taskbar(void) {
     gfx_print(5, TASKBAR_Y + 3, "MyOS", COL_WHITE, COL_TITLEBAR);
 
     /* Status text */
-    gfx_print(SCREEN_W - 56, TASKBAR_Y + 3, "v0.3", COL_WHITE, COL_TASKBAR);
+    gfx_print(SCREEN_W - 56, TASKBAR_Y + 3, "v0.4", COL_WHITE, COL_TASKBAR);
 }
 
 /* ============================================
