@@ -10,19 +10,6 @@ idt_load:
     ret
 
 ; ============================================
-; irq0_stub - Timer PIT (IRQ0 -> INT 0x20)
-; ============================================
-[GLOBAL irq0_stub]
-[EXTERN timer_handler]
-
-irq0_stub:
-    pusha
-    cld
-    call timer_handler
-    popa
-    iret
-
-; ============================================
 ; irq1_stub - Clavier (IRQ1 -> INT 0x21)
 ; ============================================
 [GLOBAL irq1_stub]
