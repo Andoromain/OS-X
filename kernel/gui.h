@@ -47,12 +47,6 @@
 #define START_BTN_W  40
 #define START_BTN_H  (TASKBAR_H - 4)
 
-/* Files button hit region (à droite du bouton Start) */
-#define FILES_BTN_X  46
-#define FILES_BTN_Y  (TASKBAR_Y + 2)
-#define FILES_BTN_W  38
-#define FILES_BTN_H  (TASKBAR_H - 4)
-
 void gui_init(void);
 void gui_refresh(void);
 

@@ -11,9 +11,6 @@
 #include "mouse.h"
 #include "vga_gfx.h"
 #include "gui.h"
-#include "timer.h"
-#include "sysmon.h"
-#include "fileexp.h"
 
 /* ============================================
  * Virtual Terminal
@@ -301,7 +298,7 @@ static void gui_main_loop(void) {
             int mx = mouse_get_x();
             int my = mouse_get_y();
 
-            /* Bouton fermer du terminal : efface le terminal */
+            /* Close button: clear terminal */
             if (mx >= CLOSE_BTN_X && mx < CLOSE_BTN_X + CLOSE_BTN_W &&
                 my >= CLOSE_BTN_Y && my < CLOSE_BTN_Y + CLOSE_BTN_H) {
                 term_clear();
@@ -310,39 +307,10 @@ static void gui_main_loop(void) {
                 dirty = 1;
             }
 
-            /* Bouton fermer du sysmon */
-            if (sysmon_is_visible() &&
-                mx >= SYSMON_CLOSE_X && mx < SYSMON_CLOSE_X + SYSMON_CLOSE_W &&
-                my >= SYSMON_CLOSE_Y && my < SYSMON_CLOSE_Y + SYSMON_CLOSE_H) {
-                sysmon_hide();
-                dirty = 1;
-            }
-
-            /* Bouton fermer de l'explorateur */
-            if (fileexp_is_visible() &&
-                mx >= FILEEXP_CLOSE_X && mx < FILEEXP_CLOSE_X + FILEEXP_CLOSE_W &&
-                my >= FILEEXP_CLOSE_Y && my < FILEEXP_CLOSE_Y + FILEEXP_CLOSE_H) {
-                fileexp_hide();
-                dirty = 1;
-            }
-
-            /* Clic dans le contenu de l'explorateur (sélection d'entrée) */
-            if (fileexp_is_visible()) {
-                fileexp_on_click(mx, my);
-                dirty = 1;
-            }
-
-            /* Bouton Start (MyOS) : System Monitor */
+            /* Start button: show help */
             if (mx >= START_BTN_X && mx < START_BTN_X + START_BTN_W &&
                 my >= START_BTN_Y && my < START_BTN_Y + START_BTN_H) {
-                sysmon_toggle();
-                dirty = 1;
-            }
-
-            /* Bouton Files : Explorateur de fichiers */
-            if (mx >= FILES_BTN_X && mx < FILES_BTN_X + FILES_BTN_W &&
-                my >= FILES_BTN_Y && my < FILES_BTN_Y + FILES_BTN_H) {
-                fileexp_toggle();
+                cmd_help();
                 dirty = 1;
             }
         }
@@ -385,9 +353,6 @@ void kernel_main(void) {
     /* Initialize serial port (for AI bridge) */
     serial_init();
 
-    /* Initialize timer (IRQ0) */
-    timer_init();
-
     /* Initialize mouse (IRQ12) */
     mouse_init();
 
@@ -408,8 +373,6 @@ void kernel_main(void) {
     print("Keyboard driver (IRQ1)\n");
     print_colored("[OK] ", GREEN, BLACK);
     print("Mouse driver (IRQ12)\n");
-    print_colored("[OK] ", GREEN, BLACK);
-    print("Timer PIT 18.2Hz (IRQ0)\n");
     print_colored("[OK] ", GREEN, BLACK);
     print("Serial COM1 115200 baud\n");
     print_colored("[OK] ", GREEN, BLACK);
